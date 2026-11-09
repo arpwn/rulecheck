@@ -77,3 +77,8 @@ LinkedIn: https://www.linkedin.com/in/armandonery34/
 La demo incluye una bandeja con búsqueda y filtros, captura validada, evaluación explicable y guardado local. Las solicitudes DEMO son ejemplos. Las reglas y sus umbrales viven en `src/lib/evaluation.ts`: cualquier puntuación positiva exige revisión; desde 60 puntos se escala. El desglose muestra reglas activas e inactivas y el total de puntos.
 
 Los datos se guardan en este navegador; no hay backend, cuentas ni sincronización entre equipos. Ejecuta `npm run test`, `npm run build` y `npm run lint` para comprobar lógica y compilación. Las pruebas usan Node.js 22 o posterior con soporte para ejecutar TypeScript.
+
+
+## Idiomas
+
+La interfaz admite español e inglés mediante el selector ES / EN. La preferencia se guarda en este navegador y también puede definirse al abrir `?lang=es` o `?lang=en`. Cambiar el idioma conserva los datos de los formularios y los filtros activos. Las etiquetas, validaciones y salidas generadas se adaptan al idioma; los textos libres escritos por el usuario se conservan.

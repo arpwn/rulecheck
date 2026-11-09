@@ -1,3 +1,4 @@
+import { useLanguage } from "./lib/locale";
 import { useState } from "react";
 import {
   areas,
@@ -15,10 +16,6 @@ import type {
 } from "./lib/evaluation";
 
 const storageKey = "rulecheck.requests.v1";
-const currency = new Intl.NumberFormat("es-MX", {
-  style: "currency",
-  currency: "MXN",
-});
 const examples: SavedRequest[] = [
   {
     id: "DEMO-001",
@@ -68,6 +65,11 @@ const blank: FormState = {
   docsComplete: true,
 };
 export default function App() {
+  const { t, lang, locale, setLanguage } = useLanguage();
+  const currency = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "MXN",
+  });
   const [requests, setRequests] = useState(readRequests);
   const [form, setForm] = useState<FormState>(blank);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export default function App() {
   const result = error ? null : evaluateRequest(input);
   const visible = requests.filter(
     (r) =>
-      (r.title + " " + r.area)
+      (r.title + " " + r.area + " " + t(r.title) + " " + t(r.area))
         .toLocaleLowerCase()
         .includes(query.toLocaleLowerCase()) &&
       (filter === "Todas" || evaluateRequest(r).status === filter),
@@ -129,34 +131,44 @@ export default function App() {
         <a href="#main" className="brand">
           <span className="brand-mark">rc</span> RuleCheck
         </a>
-        <span className="environment">Demo interactiva · Datos locales</span>
+        <span className="environment">
+          {t("Demo interactiva · Datos locales")}
+        </span>
+        <button
+          className="language-toggle"
+          type="button"
+          onClick={() => setLanguage(lang === "es" ? "en" : "es")}
+          aria-label={lang === "es" ? "Switch to English" : "Cambiar a español"}
+        >
+          {lang === "es" ? "EN" : "ES"}
+        </button>
         <a
           href="https://github.com/arpwn/rulecheck"
           target="_blank"
           rel="noreferrer"
         >
-          Ver código ↗
+          {t("Ver código ↗")}{" "}
         </a>
       </header>
       <main id="main" className="container">
         <div className="page-heading">
           <div>
-            <p className="eyebrow">OPERACIONES / EVALUACIÓN</p>
+            <p className="eyebrow">{t("OPERACIONES / EVALUACIÓN")}</p>
             <h1>
-              Cada solicitud,
-              <br />
-              <span>una decisión trazable.</span>
+              {t("Cada solicitud,")} <br />
+              <span>{t("una decisión trazable.")}</span>
             </h1>
             <p className="intro">
-              Captura, evalúa y consulta los motivos de cada solicitud en un
-              solo lugar.
+              {t(
+                "Captura, evalúa y consulta los motivos de cada solicitud en un solo lugar.",
+              )}{" "}
             </p>
           </div>
           <button className="primary" onClick={startNew}>
-            ＋ Nueva solicitud
+            {t("＋ Nueva solicitud")}{" "}
           </button>
         </div>
-        <div className="metrics" aria-label="Resumen de la bandeja">
+        <div className="metrics" aria-label={t("Resumen de la bandeja")}>
           {[
             ["Solicitudes", requests.length],
             [
@@ -171,7 +183,7 @@ export default function App() {
             ],
           ].map(([label, count]) => (
             <div key={label}>
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <strong>{count}</strong>
             </div>
           ))}
@@ -179,24 +191,26 @@ export default function App() {
         <div className="workspace">
           <aside className="inbox panel" aria-labelledby="inbox-title">
             <div className="panel-heading">
-              <h2 id="inbox-title">Bandeja</h2>
+              <h2 id="inbox-title">{t("Bandeja")}</h2>
               <span className="count">{visible.length}</span>
             </div>
             <p className="muted small">
-              Incluye solicitudes de ejemplo identificadas como DEMO.
+              {t(
+                "Incluye solicitudes de ejemplo identificadas como DEMO.",
+              )}{" "}
             </p>
             <label className="sr-only" htmlFor="search">
-              Buscar solicitudes
+              {t("Buscar solicitudes")}{" "}
             </label>
             <input
               id="search"
               type="search"
-              placeholder="Buscar por nombre o área…"
+              placeholder={t("Buscar por nombre o área…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             <label className="sr-only" htmlFor="filter">
-              Filtrar por resultado
+              {t("Filtrar por resultado")}{" "}
             </label>
             <select
               id="filter"
@@ -204,12 +218,16 @@ export default function App() {
               onChange={(e) => setFilter(e.target.value)}
             >
               {["Todas", "Sin alertas", "Revisar", "Escalar"].map((v) => (
-                <option key={v}>{v}</option>
+                <option key={v} value={v}>
+                  {t(v)}
+                </option>
               ))}
             </select>
             <div className="request-list">
               {visible.length === 0 ? (
-                <p className="empty">No hay solicitudes con estos filtros.</p>
+                <p className="empty">
+                  {t("No hay solicitudes con estos filtros.")}
+                </p>
               ) : (
                 visible.map((r) => {
                   const evaluation = evaluateRequest(r);
@@ -221,16 +239,18 @@ export default function App() {
                       aria-pressed={selectedId === r.id}
                     >
                       <span className="request-meta">
-                        {r.area}
+                        {t(r.area)}
                         <span>
-                          {r.id.startsWith("DEMO") ? r.id : "GUARDADA"}
+                          {r.id.startsWith("DEMO") ? r.id : t("GUARDADA")}
                         </span>
                       </span>
-                      <strong>{r.title}</strong>
+                      <strong>
+                        {r.id.startsWith("DEMO") ? t(r.title) : r.title}
+                      </strong>
                       <span className="request-bottom">
                         <span>{currency.format(r.amount)}</span>
                         <span className={`badge ${evaluation.tone}`}>
-                          {evaluation.status}
+                          {t(evaluation.status)}
                         </span>
                       </span>
                     </button>
@@ -241,33 +261,45 @@ export default function App() {
           </aside>
           <div className="editor-grid">
             <section className="panel">
-              <p className="eyebrow">01 / CAPTURA</p>
-              <h2>{selectedId ? "Detalle de solicitud" : "Nueva solicitud"}</h2>
+              <p className="eyebrow">{t("01 / CAPTURA")}</p>
+              <h2>
+                {selectedId ? t("Detalle de solicitud") : t("Nueva solicitud")}
+              </h2>
               <p className="muted small">
-                El resultado se actualiza mientras completas los datos.
+                {t(
+                  "El resultado se actualiza mientras completas los datos.",
+                )}{" "}
               </p>
               <form onSubmit={save} noValidate>
-                <label htmlFor="title">Nombre de la solicitud</label>
+                <label htmlFor="title">{t("Nombre de la solicitud")}</label>
                 <input
                   id="title"
                   required
                   maxLength={100}
-                  value={form.title}
-                  placeholder="Ej. Reposición de insumos"
+                  value={
+                    selectedId?.startsWith("DEMO") &&
+                    form.title ===
+                      requests.find((r) => r.id === selectedId)?.title
+                      ? t(form.title)
+                      : form.title
+                  }
+                  placeholder={t("Ej. Reposición de insumos")}
                   onChange={(e) => update("title", e.target.value)}
                 />
-                <label htmlFor="area">Área</label>
+                <label htmlFor="area">{t("Área")}</label>
                 <select
                   id="area"
                   value={form.area}
                   onChange={(e) => update("area", e.target.value as Area)}
                 >
                   {areas.map((area) => (
-                    <option key={area}>{area}</option>
+                    <option key={area} value={area}>
+                      {t(area)}
+                    </option>
                   ))}
                 </select>
                 <label htmlFor="amount">
-                  Monto solicitado <span className="muted">MXN</span>
+                  {t("Monto solicitado")} <span className="muted">MXN</span>
                 </label>
                 <input
                   id="amount"
@@ -279,14 +311,16 @@ export default function App() {
                   onChange={(e) => update("amount", e.target.value)}
                   placeholder="0.00"
                 />
-                <label htmlFor="urgency">Urgencia</label>
+                <label htmlFor="urgency">{t("Urgencia")}</label>
                 <select
                   id="urgency"
                   value={form.urgency}
                   onChange={(e) => update("urgency", e.target.value as Urgency)}
                 >
                   {["Baja", "Media", "Alta"].map((v) => (
-                    <option key={v}>{v}</option>
+                    <option key={v} value={v}>
+                      {t(v)}
+                    </option>
                   ))}
                 </select>
                 <label className="checkbox-label">
@@ -295,18 +329,18 @@ export default function App() {
                     checked={form.docsComplete}
                     onChange={(e) => update("docsComplete", e.target.checked)}
                   />{" "}
-                  Documentación completa
+                  {t("Documentación completa")}{" "}
                 </label>
                 {submitted && error && (
                   <p className="form-error" role="alert">
-                    {error}
+                    {t(error)}
                   </p>
                 )}
                 <button className="primary full" type="submit">
-                  Guardar evaluación <span>↗</span>
+                  {t("Guardar evaluación")} <span>↗</span>
                 </button>
                 <p className="feedback" role="status">
-                  {notice}
+                  {t(notice)}
                 </p>
               </form>
             </section>
@@ -314,28 +348,29 @@ export default function App() {
               className="panel result-panel"
               aria-labelledby="result-title"
             >
-              <p className="eyebrow">02 / EVALUACIÓN</p>
+              <p className="eyebrow">{t("02 / EVALUACIÓN")}</p>
               <div className="panel-heading">
-                <h2 id="result-title">Resultado</h2>
+                <h2 id="result-title">{t("Resultado")}</h2>
                 {result && (
                   <span className={`badge ${result.tone}`}>
-                    {result.status}
+                    {t(result.status)}
                   </span>
                 )}
               </div>
               {!result ? (
                 <div className="result-placeholder">
                   <span>↗</span>
-                  <h3>Todo empieza con una solicitud.</h3>
+                  <h3>{t("Todo empieza con una solicitud.")}</h3>
                   <p>
-                    Escribe su nombre y un monto válido para conocer la
-                    evaluación.
+                    {t(
+                      "Escribe su nombre y un monto válido para conocer la evaluación.",
+                    )}{" "}
                   </p>
                 </div>
               ) : (
                 <>
                   <div className="score-block">
-                    <span className="eyebrow">PUNTUACIÓN DE RIESGO</span>
+                    <span className="eyebrow">{t("PUNTUACIÓN DE RIESGO")}</span>
                     <div className={`score ${result.tone}`}>
                       {result.score}
                       <small>/ 100</small>
@@ -344,24 +379,25 @@ export default function App() {
                       min={0}
                       max={100}
                       value={result.score}
-                      aria-label="Puntuación de riesgo"
+                      aria-label={t("Puntuación de riesgo")}
                     />
                     <p className="muted small">
                       {result.applied.length}{" "}
                       {result.applied.length === 1
-                        ? "regla activa"
-                        : "reglas activas"}{" "}
-                      · Política {policyVersion}
+                        ? t("regla activa")
+                        : t("reglas activas")}{" "}
+                      {t("· Política")} {policyVersion}
                     </p>
                   </div>
-                  <h3>Siguiente paso</h3>
+                  <h3>{t("Siguiente paso")}</h3>
                   <p className={`next-step ${result.tone}`}>
-                    {result.nextStep}
+                    {t(result.nextStep)}
                   </p>
-                  <h3>Cómo se calculó</h3>
+                  <h3>{t("Cómo se calculó")}</h3>
                   <p className="muted small">
-                    Los puntos de las reglas activas se suman. Cualquier alerta
-                    requiere revisión; desde 60 puntos se escala.
+                    {t(
+                      "Los puntos de las reglas activas se suman. Cualquier alerta requiere revisión; desde 60 puntos se escala.",
+                    )}{" "}
                   </p>
                   <ul className="rules">
                     {rules.map((rule) => {
@@ -370,11 +406,11 @@ export default function App() {
                         <li key={rule.id} className={active ? "active" : ""}>
                           <div>
                             <strong>
-                              {active ? "●" : "○"} {rule.label}
+                              {active ? "●" : "○"} {t(rule.label)}
                             </strong>
                             <span>{active ? `+${rule.points}` : "0"}</span>
                           </div>
-                          <p>{rule.explanation}</p>
+                          <p>{t(rule.explanation)}</p>
                         </li>
                       );
                     })}
@@ -386,7 +422,9 @@ export default function App() {
         </div>
         <footer>
           RuleCheck{" "}
-          <span>Prototipo de flujo de revisión · React + TypeScript</span>
+          <span>
+            {t("Prototipo de flujo de revisión · React + TypeScript")}
+          </span>
         </footer>
       </main>
     </div>
