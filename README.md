@@ -71,3 +71,9 @@ Jesus Armando Gutierrez Nery
 
 GitHub: https://github.com/arpwn
 LinkedIn: https://www.linkedin.com/in/armandonery34/
+
+## Flujo de revisión
+
+La demo incluye una bandeja con búsqueda y filtros, captura validada, evaluación explicable y guardado local. Las solicitudes DEMO son ejemplos. Las reglas y sus umbrales viven en `src/lib/evaluation.ts`: cualquier puntuación positiva exige revisión; desde 60 puntos se escala. El desglose muestra reglas activas e inactivas y el total de puntos.
+
+Los datos se guardan en este navegador; no hay backend, cuentas ni sincronización entre equipos. Ejecuta `npm run test`, `npm run build` y `npm run lint` para comprobar lógica y compilación. Las pruebas usan Node.js 22 o posterior con soporte para ejecutar TypeScript.

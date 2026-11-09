@@ -1,268 +1,394 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import {
+  areas,
+  evaluateRequest,
+  isSavedRequest,
+  policyVersion,
+  rules,
+  validateRequest,
+} from "./lib/evaluation";
+import type {
+  Area,
+  RequestInput,
+  SavedRequest,
+  Urgency,
+} from "./lib/evaluation";
 
-type EvaluationResult = {
-  status: "Aprobado" | "Requiere revisión" | "Riesgo alto";
-  score: number;
-  reasons: string[];
-  nextStep: string;
-  summary: string;
+const storageKey = "rulecheck.requests.v1";
+const currency = new Intl.NumberFormat("es-MX", {
+  style: "currency",
+  currency: "MXN",
+});
+const examples: SavedRequest[] = [
+  {
+    id: "DEMO-001",
+    title: "Renovación de equipo",
+    area: "Sistemas",
+    amount: 18000,
+    urgency: "Alta",
+    docsComplete: false,
+    evaluatedAt: "2026-10-01T15:00:00Z",
+  },
+  {
+    id: "DEMO-002",
+    title: "Reposición de insumos",
+    area: "Farmacia",
+    amount: 5000,
+    urgency: "Media",
+    docsComplete: true,
+    evaluatedAt: "2026-10-01T14:00:00Z",
+  },
+  {
+    id: "DEMO-003",
+    title: "Compra de mobiliario",
+    area: "Compras",
+    amount: 16000,
+    urgency: "Baja",
+    docsComplete: true,
+    evaluatedAt: "2026-10-01T13:00:00Z",
+  },
+];
+function readRequests(): SavedRequest[] {
+  try {
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(storageKey) || "null",
+    );
+    if (Array.isArray(stored) && stored.every(isSavedRequest)) return stored;
+  } catch {
+    /* Fall back to examples if storage is unavailable or invalid. */
+  }
+  return examples;
+}
+type FormState = Omit<RequestInput, "amount"> & { amount: string };
+const blank: FormState = {
+  title: "",
+  area: "Farmacia",
+  amount: "",
+  urgency: "Media",
+  docsComplete: true,
 };
-
-function evaluateRequest(params: {
-  area: string;
-  amount: number;
-  urgency: string;
-  docsComplete: string;
-}): EvaluationResult {
-  let score = 0;
-  const reasons: string[] = [];
-
-  if (params.docsComplete === "no") {
-    score += 35;
-    reasons.push("La documentación está incompleta.");
-  }
-
-  if (params.amount > 10000) {
-    score += 20;
-    reasons.push("El monto solicitado supera el umbral estándar.");
-  }
-
-  if (params.urgency === "alta") {
-    score += 15;
-    reasons.push("La solicitud fue marcada con urgencia alta.");
-  }
-
-  if (params.area === "Compras" && params.amount > 15000) {
-    score += 20;
-    reasons.push("Compras requiere validación adicional para montos altos.");
-  }
-
-  if (params.area === "Sistemas" && params.urgency === "alta") {
-    score += 10;
-    reasons.push("Las solicitudes urgentes de Sistemas requieren seguimiento prioritario.");
-  }
-
-  let status: EvaluationResult["status"] = "Aprobado";
-  let nextStep = "La solicitud puede continuar con el flujo normal.";
-  let summary = "Validación automática completada sin alertas relevantes.";
-
-  if (score >= 30 && score < 60) {
-    status = "Requiere revisión";
-    nextStep = "Se recomienda una validación manual antes de continuar.";
-    summary = "Se detectaron señales de riesgo moderado.";
-  }
-
-  if (score >= 60) {
-    status = "Riesgo alto";
-    nextStep = "La solicitud debe detenerse y escalarse para revisión prioritaria.";
-    summary = "Se detectaron múltiples condiciones de riesgo.";
-  }
-
-  if (reasons.length === 0) {
-    reasons.push("No se detectaron riesgos relevantes.");
-  }
-
-  return { status, score, reasons, nextStep, summary };
-}
-
-function getStatusStyles(status: EvaluationResult["status"]) {
-  if (status === "Aprobado") {
-    return "bg-emerald-100 text-emerald-800 border border-emerald-200";
-  }
-
-  if (status === "Requiere revisión") {
-    return "bg-amber-100 text-amber-800 border border-amber-200";
-  }
-
-  return "bg-rose-100 text-rose-800 border border-rose-200";
-}
-
-function getScoreStyles(score: number) {
-  if (score < 30) {
-    return "text-emerald-600";
-  }
-
-  if (score < 60) {
-    return "text-amber-500";
-  }
-
-  return "text-rose-600";
-}
-
 export default function App() {
-  const [area, setArea] = useState("Farmacia");
-  const [amount, setAmount] = useState("5000");
-  const [urgency, setUrgency] = useState("media");
-  const [docsComplete, setDocsComplete] = useState("si");
-
-  const result = useMemo(() => {
-    return evaluateRequest({
-      area,
-      amount: Number(amount) || 0,
-      urgency,
-      docsComplete,
-    });
-  }, [area, amount, urgency, docsComplete]);
-
-  function resetForm() {
-    setArea("Farmacia");
-    setAmount("5000");
-    setUrgency("media");
-    setDocsComplete("si");
+  const [requests, setRequests] = useState(readRequests);
+  const [form, setForm] = useState<FormState>(blank);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("Todas");
+  const [notice, setNotice] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const input = { ...form, amount: Number(form.amount) };
+  const error = validateRequest(input);
+  const result = error ? null : evaluateRequest(input);
+  const visible = requests.filter(
+    (r) =>
+      (r.title + " " + r.area)
+        .toLocaleLowerCase()
+        .includes(query.toLocaleLowerCase()) &&
+      (filter === "Todas" || evaluateRequest(r).status === filter),
+  );
+  function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+    setNotice("");
   }
-
+  function select(request: SavedRequest) {
+    setSelectedId(request.id);
+    setForm({ ...request, amount: String(request.amount) });
+    setSubmitted(false);
+    setNotice("");
+  }
+  function startNew() {
+    setSelectedId(null);
+    setForm(blank);
+    setSubmitted(false);
+    setNotice("");
+  }
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (error) return;
+    const request: SavedRequest = {
+      ...input,
+      title: input.title.trim(),
+      id: selectedId || crypto.randomUUID(),
+      evaluatedAt: new Date().toISOString(),
+    };
+    const next = [request, ...requests.filter((r) => r.id !== request.id)];
+    setRequests(next);
+    setSelectedId(request.id);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setNotice("Evaluación guardada en este navegador.");
+    } catch {
+      setNotice(
+        "Evaluación disponible en esta sesión. No se pudo guardar en el navegador.",
+      );
+    }
+  }
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#eef4ff_0%,#f8fafc_100%)] px-6 py-10 text-slate-900">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-10">
-          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-sky-700/70">
-            Decision Support Tool
-          </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">
-            RuleCheck
-          </h1>
-          <p className="mt-4 max-w-3xl text-lg leading-8 text-slate-600">
-            Evaluador de solicitudes internas con reglas simples para detectar
-            riesgo, priorizar revisión y sugerir el siguiente paso.
-          </p>
-        </header>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <section className="rounded-3xl border border-white/70 bg-white/90 p-7 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur">
-            <div className="mb-6">
-              <h2 className="text-2xl font-semibold">Datos de la solicitud</h2>
-              <p className="mt-2 text-sm text-slate-500">
-                Completa los campos para ejecutar la validación automática.
-              </p>
+    <div className="app-shell">
+      <header className="topbar">
+        <a href="#main" className="brand">
+          <span className="brand-mark">rc</span> RuleCheck
+        </a>
+        <span className="environment">Demo interactiva · Datos locales</span>
+        <a
+          href="https://github.com/arpwn/rulecheck"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Ver código ↗
+        </a>
+      </header>
+      <main id="main" className="container">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">OPERACIONES / EVALUACIÓN</p>
+            <h1>
+              Cada solicitud,
+              <br />
+              <span>una decisión trazable.</span>
+            </h1>
+            <p className="intro">
+              Captura, evalúa y consulta los motivos de cada solicitud en un
+              solo lugar.
+            </p>
+          </div>
+          <button className="primary" onClick={startNew}>
+            ＋ Nueva solicitud
+          </button>
+        </div>
+        <div className="metrics" aria-label="Resumen de la bandeja">
+          {[
+            ["Solicitudes", requests.length],
+            [
+              "Por revisar",
+              requests.filter((r) => evaluateRequest(r).status === "Revisar")
+                .length,
+            ],
+            [
+              "Para escalar",
+              requests.filter((r) => evaluateRequest(r).status === "Escalar")
+                .length,
+            ],
+          ].map(([label, count]) => (
+            <div key={label}>
+              <span>{label}</span>
+              <strong>{count}</strong>
             </div>
-
-            <div className="space-y-5">
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Área
-                </label>
+          ))}
+        </div>
+        <div className="workspace">
+          <aside className="inbox panel" aria-labelledby="inbox-title">
+            <div className="panel-heading">
+              <h2 id="inbox-title">Bandeja</h2>
+              <span className="count">{visible.length}</span>
+            </div>
+            <p className="muted small">
+              Incluye solicitudes de ejemplo identificadas como DEMO.
+            </p>
+            <label className="sr-only" htmlFor="search">
+              Buscar solicitudes
+            </label>
+            <input
+              id="search"
+              type="search"
+              placeholder="Buscar por nombre o área…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <label className="sr-only" htmlFor="filter">
+              Filtrar por resultado
+            </label>
+            <select
+              id="filter"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              {["Todas", "Sin alertas", "Revisar", "Escalar"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+            <div className="request-list">
+              {visible.length === 0 ? (
+                <p className="empty">No hay solicitudes con estos filtros.</p>
+              ) : (
+                visible.map((r) => {
+                  const evaluation = evaluateRequest(r);
+                  return (
+                    <button
+                      className={`request-item ${selectedId === r.id ? "selected" : ""}`}
+                      key={r.id}
+                      onClick={() => select(r)}
+                      aria-pressed={selectedId === r.id}
+                    >
+                      <span className="request-meta">
+                        {r.area}
+                        <span>
+                          {r.id.startsWith("DEMO") ? r.id : "GUARDADA"}
+                        </span>
+                      </span>
+                      <strong>{r.title}</strong>
+                      <span className="request-bottom">
+                        <span>{currency.format(r.amount)}</span>
+                        <span className={`badge ${evaluation.tone}`}>
+                          {evaluation.status}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+          <div className="editor-grid">
+            <section className="panel">
+              <p className="eyebrow">01 / CAPTURA</p>
+              <h2>{selectedId ? "Detalle de solicitud" : "Nueva solicitud"}</h2>
+              <p className="muted small">
+                El resultado se actualiza mientras completas los datos.
+              </p>
+              <form onSubmit={save} noValidate>
+                <label htmlFor="title">Nombre de la solicitud</label>
+                <input
+                  id="title"
+                  required
+                  maxLength={100}
+                  value={form.title}
+                  placeholder="Ej. Reposición de insumos"
+                  onChange={(e) => update("title", e.target.value)}
+                />
+                <label htmlFor="area">Área</label>
                 <select
-                  value={area}
-                  onChange={(e) => setArea(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-sky-400"
+                  id="area"
+                  value={form.area}
+                  onChange={(e) => update("area", e.target.value as Area)}
                 >
-                  <option value="Farmacia">Farmacia</option>
-                  <option value="Sistemas">Sistemas</option>
-                  <option value="Compras">Compras</option>
+                  {areas.map((area) => (
+                    <option key={area}>{area}</option>
+                  ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Monto
+                <label htmlFor="amount">
+                  Monto solicitado <span className="muted">MXN</span>
                 </label>
                 <input
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  id="amount"
                   type="number"
-                  placeholder="Ingresa un monto"
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-sky-400"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={form.amount}
+                  onChange={(e) => update("amount", e.target.value)}
+                  placeholder="0.00"
                 />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Urgencia
-                </label>
+                <label htmlFor="urgency">Urgencia</label>
                 <select
-                  value={urgency}
-                  onChange={(e) => setUrgency(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-sky-400"
+                  id="urgency"
+                  value={form.urgency}
+                  onChange={(e) => update("urgency", e.target.value as Urgency)}
                 >
-                  <option value="baja">Baja</option>
-                  <option value="media">Media</option>
-                  <option value="alta">Alta</option>
+                  {["Baja", "Media", "Alta"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  ¿Documentación completa?
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={form.docsComplete}
+                    onChange={(e) => update("docsComplete", e.target.checked)}
+                  />{" "}
+                  Documentación completa
                 </label>
-                <select
-                  value={docsComplete}
-                  onChange={(e) => setDocsComplete(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-sky-400"
-                >
-                  <option value="si">Sí</option>
-                  <option value="no">No</option>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800"
-              >
-                Reiniciar
-              </button>
-            </div>
-          </section>
-
-          <section className="rounded-3xl border border-white/70 bg-white/90 p-7 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-2xl font-semibold">Resultado</h2>
-                <p className="mt-2 text-sm text-slate-500">{result.summary}</p>
-              </div>
-
-              <span
-                className={`rounded-full px-4 py-2 text-sm font-semibold ${getStatusStyles(
-                  result.status
-                )}`}
-              >
-                {result.status}
-              </span>
-            </div>
-
-            <div className="mt-6 rounded-3xl bg-slate-50 p-6">
-              <p className="text-sm font-medium uppercase tracking-[0.18em] text-slate-500">
-                Score de riesgo
-              </p>
-              <div className="mt-3 flex items-end justify-between gap-4">
-                <p className={`text-5xl font-bold ${getScoreStyles(result.score)}`}>
-                  {result.score}
+                {submitted && error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button className="primary full" type="submit">
+                  Guardar evaluación <span>↗</span>
+                </button>
+                <p className="feedback" role="status">
+                  {notice}
                 </p>
-                <p className="text-sm text-slate-500">
-                  {result.reasons.length} regla{result.reasons.length === 1 ? "" : "s"} activada
-                  {result.reasons.length === 1 ? "" : "s"}
-                </p>
+              </form>
+            </section>
+            <section
+              className="panel result-panel"
+              aria-labelledby="result-title"
+            >
+              <p className="eyebrow">02 / EVALUACIÓN</p>
+              <div className="panel-heading">
+                <h2 id="result-title">Resultado</h2>
+                {result && (
+                  <span className={`badge ${result.tone}`}>
+                    {result.status}
+                  </span>
+                )}
               </div>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
-                Motivos
-              </h3>
-
-              <ul className="mt-4 space-y-3">
-                {result.reasons.map((reason) => (
-                  <li
-                    key={reason}
-                    className="rounded-2xl bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-700"
-                  >
-                    {reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
-                Siguiente paso
-              </h3>
-              <p className="mt-4 rounded-2xl bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-700">
-                {result.nextStep}
-              </p>
-            </div>
-          </section>
+              {!result ? (
+                <div className="result-placeholder">
+                  <span>↗</span>
+                  <h3>Todo empieza con una solicitud.</h3>
+                  <p>
+                    Escribe su nombre y un monto válido para conocer la
+                    evaluación.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="score-block">
+                    <span className="eyebrow">PUNTUACIÓN DE RIESGO</span>
+                    <div className={`score ${result.tone}`}>
+                      {result.score}
+                      <small>/ 100</small>
+                    </div>
+                    <meter
+                      min={0}
+                      max={100}
+                      value={result.score}
+                      aria-label="Puntuación de riesgo"
+                    />
+                    <p className="muted small">
+                      {result.applied.length}{" "}
+                      {result.applied.length === 1
+                        ? "regla activa"
+                        : "reglas activas"}{" "}
+                      · Política {policyVersion}
+                    </p>
+                  </div>
+                  <h3>Siguiente paso</h3>
+                  <p className={`next-step ${result.tone}`}>
+                    {result.nextStep}
+                  </p>
+                  <h3>Cómo se calculó</h3>
+                  <p className="muted small">
+                    Los puntos de las reglas activas se suman. Cualquier alerta
+                    requiere revisión; desde 60 puntos se escala.
+                  </p>
+                  <ul className="rules">
+                    {rules.map((rule) => {
+                      const active = rule.matches(input);
+                      return (
+                        <li key={rule.id} className={active ? "active" : ""}>
+                          <div>
+                            <strong>
+                              {active ? "●" : "○"} {rule.label}
+                            </strong>
+                            <span>{active ? `+${rule.points}` : "0"}</span>
+                          </div>
+                          <p>{rule.explanation}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </section>
+          </div>
         </div>
-      </div>
-    </main>
+        <footer>
+          RuleCheck{" "}
+          <span>Prototipo de flujo de revisión · React + TypeScript</span>
+        </footer>
+      </main>
+    </div>
   );
 }
